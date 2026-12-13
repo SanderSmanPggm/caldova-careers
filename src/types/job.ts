@@ -21,3 +21,11 @@ export interface Job {
     postedDate: string;
     summary: string;
 }
+
+/** Selected filter values; an empty list means "no restriction". */
+export interface JobFilters {
+    /** Selected department names (any match). */
+    departments: string[];
+    /** Selected location groups, i.e. countries/regions (any match). */
+    locationGroups: string[];
+}
