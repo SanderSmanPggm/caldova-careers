@@ -1,0 +1,61 @@
+---
+/** Props for the role filter form. */
+interface Props {
+    /** Department names to offer as checkboxes. */
+    departments: string[];
+    /** Country/region labels to offer as checkboxes. */
+    locationGroups: string[];
+}
+
+const { departments, locationGroups } = Astro.props;
+
+const groups = [
+    { name: 'department', legend: 'Department', options: departments },
+    { name: 'location', legend: 'Location', options: locationGroups },
+];
+
+/**
+ * Turn a filter value into a stable `data-testid` suffix.
+ *
+ * @param value - The raw filter value.
+ * @returns A lowercase, hyphenated version of the value.
+ */
+const slugify = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+---
+
+<form
+    class="mb-8 grid gap-6 rounded-xl border border-slate-700 bg-slate-800/50 p-6 sm:grid-cols-2"
+    data-testid="role-filters"
+    aria-label="Filter roles"
+>
+    {
+        groups.map((group) => (
+            <fieldset data-testid={`${group.name}-filter`}>
+                <legend class="mb-3 text-sm font-medium text-slate-100">{group.legend}</legend>
+                <div class="flex flex-wrap gap-x-4 gap-y-2">
+                    {group.options.map((option) => (
+                        <label class="inline-flex items-center gap-2 text-sm text-slate-300">
+                            <input
+                                type="checkbox"
+                                name={group.name}
+                                value={option}
+                                data-testid={`filter-option-${group.name}-${slugify(option)}`}
+                                class="h-4 w-4 rounded border-slate-500 bg-slate-900 accent-blue-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                            />
+                            {option}
+                        </label>
+                    ))}
+                </div>
+            </fieldset>
+        ))
+    }
+    <div class="sm:col-span-2">
+        <button
+            type="reset"
+            data-testid="filter-reset"
+            class="rounded-lg border border-slate-600 px-4 py-2 text-sm text-slate-100 hover:border-blue-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+        >
+            Reset filters
+        </button>
+    </div>
+</form>

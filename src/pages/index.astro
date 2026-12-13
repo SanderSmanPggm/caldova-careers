@@ -3,7 +3,8 @@ import { getCollection } from 'astro:content';
 import Layout from '../layouts/Layout.astro';
 import RoleCard from '../components/RoleCard.astro';
 import EmptyState from '../components/EmptyState.astro';
-import { sortByNewest } from '../lib/jobs';
+import RoleFilters from '../components/RoleFilters.astro';
+import { sortByNewest, getDepartments, getLocationGroups } from '../lib/jobs';
 import type { Job } from '../types/job';
 
 export const prerender = true;
@@ -12,6 +13,8 @@ const entries = await getCollection('jobs');
 const jobs: Job[] = sortByNewest(
     entries.map((entry) => ({ slug: entry.id, ...entry.data })),
 );
+const departments = getDepartments(jobs);
+const locationGroups = getLocationGroups(jobs);
 ---
 
 <Layout title="Caldova Careers — Open roles">
@@ -29,12 +32,103 @@ const jobs: Job[] = sortByNewest(
     {jobs.length === 0 ? (
       <EmptyState text="There are no open roles right now. Check back soon." />
     ) : (
+      <RoleFilters departments={departments} locationGroups={locationGroups} />
+      <p class="sr-only" role="status" data-testid="results-count"></p>
       <div
         class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"
         data-testid="roles-grid"
       >
         {jobs.map((job) => <RoleCard job={job} />)}
       </div>
+      <div hidden data-testid="filtered-empty-state">
+        <EmptyState>
+          <p class="text-slate-300 mb-4" data-testid="filtered-empty-state-text">
+            No roles match your filters.
+          </p>
+          <button
+            type="button"
+            data-testid="filtered-empty-reset"
+            data-reset-filters
+            class="rounded-lg border border-slate-600 px-4 py-2 text-sm text-slate-100 hover:border-blue-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            Reset filters
+          </button>
+        </EmptyState>
+      </div>
     )}
   </div>
 </Layout>
+
+<script>
+  import { filterJobs, parseFilterParams, buildFilterParams } from '../lib/jobs';
+  import type { JobFilters } from '../types/job';
+
+  const form = document.querySelector<HTMLFormElement>('[data-testid="role-filters"]');
+  const grid = document.querySelector<HTMLElement>('[data-testid="roles-grid"]');
+  const emptyState = document.querySelector<HTMLElement>('[data-testid="filtered-empty-state"]');
+  const resultsCount = document.querySelector<HTMLElement>('[data-testid="results-count"]');
+
+  if (form && grid && emptyState && resultsCount) {
+    const cards = Array.from(grid.querySelectorAll<HTMLElement>('[data-testid="role-card"]'));
+    const entries = cards.map((card) => ({
+      card,
+      department: card.dataset.department ?? '',
+      location: card.dataset.location ?? '',
+    }));
+    const checkboxes = Array.from(form.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+
+    /**
+     * Read the currently checked filter checkboxes.
+     *
+     * @returns The selected departments and location groups.
+     */
+    const readFilters = (): JobFilters => ({
+      departments: checkboxes.filter((box) => box.name === 'department' && box.checked).map((box) => box.value),
+      locationGroups: checkboxes.filter((box) => box.name === 'location' && box.checked).map((box) => box.value),
+    });
+
+    /**
+     * Show only matching role cards, update the status text and sync the URL.
+     *
+     * @returns Nothing.
+     */
+    const apply = (): void => {
+      const filters = readFilters();
+      const matching = new Set(filterJobs(entries, filters));
+      entries.forEach((entry) => {
+        entry.card.hidden = !matching.has(entry);
+      });
+      grid.hidden = matching.size === 0;
+      emptyState.hidden = matching.size !== 0;
+      resultsCount.textContent = `Showing ${matching.size} of ${entries.length} roles`;
+      const query = buildFilterParams(filters).toString();
+      history.replaceState(null, '', `${location.pathname}${query ? `?${query}` : ''}`);
+    };
+
+    /**
+     * Clear every filter and show all roles again.
+     *
+     * @returns Nothing.
+     */
+    const reset = (): void => {
+      checkboxes.forEach((box) => {
+        box.checked = false;
+      });
+      apply();
+    };
+
+    const initial = parseFilterParams(new URLSearchParams(location.search));
+    checkboxes.forEach((box) => {
+      const selected = box.name === 'department' ? initial.departments : initial.locationGroups;
+      box.checked = selected.includes(box.value);
+    });
+
+    form.addEventListener('change', apply);
+    form.addEventListener('reset', (event) => {
+      event.preventDefault();
+      reset();
+    });
+    document.querySelectorAll('[data-reset-filters]').forEach((button) => button.addEventListener('click', reset));
+    apply();
+  }
+</script>
